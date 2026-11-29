@@ -2,6 +2,7 @@ ARDUINO_CLI ?= arduino-cli
 FQBN ?= esp8266:esp8266:d1_mini
 PORT ?= /dev/ttyUSB0
 SKETCH := esp8266-templogger.ino
+PROVDATE:=$(shell date +%Y-%m-%dT%H:%M:%S)
 
 .PHONY: build upload
 
@@ -24,16 +25,17 @@ console:
 
 provision:
 ifdef LOGGER_DEVICE_NAME
-	echo LOGGER_DEVICE_NAME is $(LOGGER_DEVICE_NAME)
-	export PROVDATE=`date +%Y-%m-%dT%H:%M:%S`
+	echo LOGGER_DEVICE_NAME is ${LOGGER_DEVICE_NAME}
 	curl http://192.168.4.1/format
 	curl http://192.168.4.1/df
 	curl http://192.168.4.1/ls
-	curl http://192.168.4.1/setconfig/devicename/$(LOGGER_DEVICE_NAME)
-	curl http://192.168.4.1/setconfig/provtime/$(PROVDATE)
+	curl http://192.168.4.1/setconfig/devicename/${LOGGER_DEVICE_NAME}
+	curl http://192.168.4.1/setconfig/provtime/${PROVDATE}
+	curl http://192.168.4.1/setconfig/commithash/`git rev-parse HEAD`
 	curl http://192.168.4.1/ls
-	curl http://192.168.4.1/wget/configfile.conf >> provisions/$(LOGGER_DEVICE_NAME)/$(PROVDATE)/configfile.conf
-	cat provisions/$(LOGGER_DEVICE_NAME)/$(PROVDATE)/configfile.conf
+	mkdir -p provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/
+	curl http://192.168.4.1/wget/configfile.conf >> provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/configfile.conf
+	cat provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/configfile.conf
 else
 	echo LOGGER_DEVICE_NAME is not defined
 endif
@@ -49,5 +51,5 @@ decodebase64:
 	base64 -d /tmp/measurement.binb64 > /tmp/measurement.bin
 
 decodebintocsv:
-	python3 decode_measurements.py /tmp/measurement.bin > /tmp/measurement.csv
+	python3 decode_measurements.py --startdatetime 2026-11-28T22:00:00 --deltaTime 30 /tmp/measurement.bin > /tmp/measurement.csv
 	date >> /tmp/measurement.csv 
