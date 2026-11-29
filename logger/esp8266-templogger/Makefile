@@ -23,12 +23,19 @@ console:
 	screen /dev/ttyUSB0 9600
 
 provision:
-ifdef LOGGER_DEVIVE_NAME
-	echo LOGGER_DEVIVE_NAME is $(LOGGER_DEVIVE_NAME)
-	curl http://192.168.4.1/config/devicename/$(LOGGER_DEVIVE_NAME)
-	curl http://192.168.4.1/config/provtime/`date`
+ifdef LOGGER_DEVICE_NAME
+	echo LOGGER_DEVICE_NAME is $(LOGGER_DEVICE_NAME)
+	export PROVDATE=`date +%Y-%m-%dT%H:%M:%S`
+	curl http://192.168.4.1/format
+	curl http://192.168.4.1/df
+	curl http://192.168.4.1/ls
+	curl http://192.168.4.1/setconfig/devicename/$(LOGGER_DEVICE_NAME)
+	curl http://192.168.4.1/setconfig/provtime/$(PROVDATE)
+	curl http://192.168.4.1/ls
+	curl http://192.168.4.1/wget/configfile.conf >> provisions/$(LOGGER_DEVICE_NAME)/$(PROVDATE)/configfile.conf
+	cat provisions/$(LOGGER_DEVICE_NAME)/$(PROVDATE)/configfile.conf
 else
-	echo LOGGER_DEVIVE_NAME is not defined
+	echo LOGGER_DEVICE_NAME is not defined
 endif
 
 
