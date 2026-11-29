@@ -34,8 +34,8 @@ ifdef LOGGER_DEVICE_NAME
 	curl http://192.168.4.1/setconfig/commithash/`git rev-parse HEAD`
 	curl http://192.168.4.1/ls
 	mkdir -p provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/
-	curl http://192.168.4.1/wget/configfile.conf >> provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/configfile.conf
-	cat provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/configfile.conf
+	curl http://192.168.4.1/wget/configfile.conf >> provisions/${LOGGER_DEVICE_NAME}/config/configfile_${PROVDATE}.conf
+	cat provisions/${LOGGER_DEVICE_NAME}/config/configfile_${PROVDATE}.conf
 else
 	echo LOGGER_DEVICE_NAME is not defined
 endif
