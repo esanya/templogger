@@ -29,8 +29,8 @@
 #define CTRLPIN_WIFI_AP		4
 
 #define DHTTYPE_1	11
-#define Korrektur_t_1  -3 
-#define Korrektur_h_1  0  
+#define Korrektur_t_1  	0
+#define Korrektur_h_1   0
 
 
 #define FLASH_MAP_SETUP_CONFIG(FLASH_MAP_MAX_FS)
