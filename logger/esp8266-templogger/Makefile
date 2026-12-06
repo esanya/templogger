@@ -2,7 +2,7 @@ ARDUINO_CLI ?= arduino-cli
 FQBN ?= esp8266:esp8266:d1_mini
 PORT ?= /dev/ttyUSB0
 SKETCH := esp8266-templogger.ino
-PROVDATE:=$(shell date +%Y-%m-%dT%H:%M:%S)
+NOW:=$(shell date +%Y-%m-%dT%H:%M:%S)
 
 .PHONY: build upload
 
@@ -30,12 +30,12 @@ ifdef LOGGER_DEVICE_NAME
 	curl http://192.168.4.1/df
 	curl http://192.168.4.1/ls
 	curl http://192.168.4.1/setconfig/devicename/${LOGGER_DEVICE_NAME}
-	curl http://192.168.4.1/setconfig/provtime/${PROVDATE}
+	curl http://192.168.4.1/setconfig/provtime/${NOW}
 	curl http://192.168.4.1/setconfig/commithash/`git rev-parse HEAD`
 	curl http://192.168.4.1/ls
-	mkdir -p provisions/${LOGGER_DEVICE_NAME}/${PROVDATE}/
-	curl http://192.168.4.1/wget/configfile.conf >> provisions/${LOGGER_DEVICE_NAME}/config/configfile_${PROVDATE}.conf
-	cat provisions/${LOGGER_DEVICE_NAME}/config/configfile_${PROVDATE}.conf
+	mkdir -p provisions/${LOGGER_DEVICE_NAME}/config
+	curl http://192.168.4.1/wget/configfile.conf > provisions/${LOGGER_DEVICE_NAME}/config/configfile_${NOW}.conf
+	cat provisions/${LOGGER_DEVICE_NAME}/config/configfile_${NOW}.conf
 else
 	echo LOGGER_DEVICE_NAME is not defined
 endif
@@ -45,7 +45,14 @@ testpythondecoder:
 	python3 -m unittest test_decode_measurements.py
 
 downloadbin:
-	curl http://192.168.4.1/base64get/measurement.bin > /tmp/measurement.binb64
+ifdef LOGGER_DEVICE_NAME
+	curl http://192.168.4.1/base64get/measurement.bin > provisions/${LOGGER_DEVICE_NAME}/downloads/measurement_${NOW}.base64
+	curl http://192.168.4.1/df > provisions/${LOGGER_DEVICE_NAME}/downloads/state_${NOW}.txt
+	curl http://192.168.4.1/ls >> provisions/${LOGGER_DEVICE_NAME}/downloads/state_${NOW}.txt
+	curl http://192.168.4.1/vcc >> provisions/${LOGGER_DEVICE_NAME}/downloads/state_${NOW}.txt
+else
+	echo LOGGER_DEVICE_NAME is not defined
+endif
 
 decodebase64:
 	base64 -d /tmp/measurement.binb64 > /tmp/measurement.bin
