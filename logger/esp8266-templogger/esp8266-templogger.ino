@@ -159,24 +159,40 @@ void appendFile(const char *path, const char *message) {
   file.close();
 }
 
-void listDir(const char *dirname) {
+void listDir(const char *dirname, void (*callback)(const char *) = nullptr) {
   Serial.printf("Listing directory: %s\n", dirname);
 
   Dir root = LittleFS.openDir(dirname);
 
   while (root.next()) {
     File file = root.openFile("r");
-    Serial.print("  FILE: ");
+    Serial.print("\nFILE: ");
     Serial.print(root.fileName());
+    if (callback!=nullptr) {
+      (*callback)("\n");
+      (*callback)(root.fileName().c_str());
+    }
     Serial.print("  SIZE: ");
     Serial.print(file.size());
+
+    if (callback != nullptr) {
+      char fileSizeAsCharArray[20];
+      sprintf(fileSizeAsCharArray, "   %d", file.size());
+      (*callback)(fileSizeAsCharArray);
+    }
     time_t cr = file.getCreationTime();
     time_t lw = file.getLastWrite();
     file.close();
-    struct tm *tmstruct = localtime(&cr);
-    Serial.printf("    CREATION: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
-    tmstruct = localtime(&lw);
-    Serial.printf("  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//    struct tm *tmstruct = localtime(&cr);
+//    Serial.printf("    CREATION: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//    tmstruct = localtime(&lw);
+//    Serial.printf("  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//
+//    if (callback != nullptr) {
+//      char fileSizeAsCharArray[200];
+//      sprintf(fileSizeAsCharArray, "  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//      (*callback)(fileSizeAsCharArray);
+//    }
   }
   Serial.println("");
 }
@@ -413,8 +429,13 @@ void wifi_server_setup(void) {
 
   server.on(F("/ls"), []() {
     Serial.println(F(""));
-    listDir("/");
-    server.send(200, "text/plain", "listing dir!");
+
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, F("text/plain"), "");
+    listDir("/", [](const char* encoded) {
+      server.sendContent(encoded);
+    });
+    server.sendContent("");
   });
 
   server.on(UriBraces("/setconfig/{}/{}"), []() {
@@ -538,19 +559,6 @@ void wifi_server_setup(void) {
 
     file.close();
     server.sendContent("");
-  });
-
-  server.on(UriBraces("/setcurrenttime/{}"), []() {
-    Serial.println(F(""));
-    String time = server.pathArg(0);
-    server.send(200, "text/plain", "time: '" + time + "'");
-  });
-
-  server.on(UriRegex("^\\/users\\/([0-9]+)\\/devices\\/([0-9]+)$"), []() {
-    Serial.println(F(""));
-    String user = server.pathArg(0);
-    String device = server.pathArg(1);
-    server.send(200, "text/plain", "User: '" + user + "' and Device: '" + device + "'");
   });
 
   server.begin();
