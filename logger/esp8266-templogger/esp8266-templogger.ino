@@ -28,7 +28,7 @@
 #define CTRLPIN_WIFI_CLIENT	3
 #define CTRLPIN_WIFI_AP		4
 
-#define DHTTYPE_1	11
+#define DHTTYPE_1	22
 #define Korrektur_t_1  	0
 #define Korrektur_h_1   0
 
