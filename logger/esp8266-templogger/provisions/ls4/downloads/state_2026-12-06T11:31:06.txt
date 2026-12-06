@@ -1,0 +1,12 @@
+{
+  "totalBytes": 2072576,
+  "usedBytes": 32768,
+  "blockSize": 8192,
+  "pageSize": 256,
+  "maxOpenFiles": 5,
+  "maxPathLength": 32
+}
+configfile.conf   109
+measurement.bin   4485{
+  "vcc": 3017
+}
