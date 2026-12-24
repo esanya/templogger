@@ -2,7 +2,7 @@ The templogger project consists of one or more embedded device the [[logger]] an
 
 For a battery power source have a look on [[BatteryPower]].
 
-How to process in excell / openoffice.
+How to process in excell / openoffice. [[SpreadSched]]
 
 
 
