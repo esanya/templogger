@@ -1,0 +1,10 @@
+{
+  "totalBytes": 2072576,
+  "usedBytes": 32768,
+  "blockSize": 8192,
+  "pageSize": 256,
+  "maxOpenFiles": 5,
+  "maxPathLength": 32
+}listing dir!{
+  "vcc": 2412
+}

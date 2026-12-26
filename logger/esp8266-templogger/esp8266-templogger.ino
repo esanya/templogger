@@ -23,19 +23,26 @@
 #define RTCMEMORYSTART 65 
 #define CONFIG_FILENAME "/configfile.conf"
 
-#define DHTPIN_1 5 
-#define DHTTYPE_1 DHT22 
-#define Korrektur_t_1  -3 
-#define Korrektur_h_1  0  
+#define DHTPOWERPIN_1	0
+#define DHTPIN_1	5 
+#define CTRLPIN_WIFI_CLIENT	3
+#define CTRLPIN_WIFI_AP		4
 
-#define CTRLPIN_WIFI_AP		3
+#define DHTTYPE_1	22
+#define Korrektur_t_1  	0
+#define Korrektur_h_1   0
+
 
 #define FLASH_MAP_SETUP_CONFIG(FLASH_MAP_MAX_FS)
 ADC_MODE(ADC_VCC)
 
 const char *ssid = STASSID;
 const char *password = STAPSK;
-uint32_t bootcount = 0; //deepsleeptime knapp unter 2hoch32, daher 22 x booten, Bootcount wird in der rtc des ESP gespeichert
+uint32_t bootcount = 0; 
+uint32_t intrcount = 0; //interrupt count
+
+//deepsleeptime knapp 
+//unter 2hoch32, daher 22 x booten, Bootcount wird in der rtc des ESP gespeichert
 uint32_t deepsleeptime = (1800*1000)*1000; 
 char buf[200]; 
 
@@ -93,8 +100,8 @@ uint16_t floatToFloat16(float value) {
 }
 
 void appendMeasurement(unsigned long count, float t1, float h1, float dewPoint, bool sensorError) {
-  // Little-endian record: uint32 bootcount, float16 t1/h1/dewPoint, uint8 error flag.
-  uint8_t record[11];
+  // Little-endian record: uint32 bootcount, float16 t1/h1/dewPoint, uint8 error flag, uint16 CRC.
+  uint8_t record[13];
   uint16_t t1Half = floatToFloat16(t1);
   uint16_t h1Half = floatToFloat16(h1);
   uint16_t dewPointHalf = floatToFloat16(dewPoint);
@@ -110,6 +117,16 @@ void appendMeasurement(unsigned long count, float t1, float h1, float dewPoint, 
   record[8] = dewPointHalf & 0xff;
   record[9] = dewPointHalf >> 8;
   record[10] = sensorError ? 1 : 0;
+
+  uint16_t crc = 0xffff;
+  for (size_t i = 0; i < 11; i++) {
+    crc ^= static_cast<uint16_t>(record[i]) << 8;
+    for (uint8_t bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x8000) ? (crc << 1) ^ 0x1021 : crc << 1;
+    }
+  }
+  record[11] = crc & 0xff;
+  record[12] = crc >> 8;
 
   const char *path = "/measurement.bin";
   Serial.printf("Appending binary measurement to: %s\n", path);
@@ -142,24 +159,40 @@ void appendFile(const char *path, const char *message) {
   file.close();
 }
 
-void listDir(const char *dirname) {
+void listDir(const char *dirname, void (*callback)(const char *) = nullptr) {
   Serial.printf("Listing directory: %s\n", dirname);
 
   Dir root = LittleFS.openDir(dirname);
 
   while (root.next()) {
     File file = root.openFile("r");
-    Serial.print("  FILE: ");
+    Serial.print("\nFILE: ");
     Serial.print(root.fileName());
+    if (callback!=nullptr) {
+      (*callback)("\n");
+      (*callback)(root.fileName().c_str());
+    }
     Serial.print("  SIZE: ");
     Serial.print(file.size());
+
+    if (callback != nullptr) {
+      char fileSizeAsCharArray[20];
+      sprintf(fileSizeAsCharArray, "   %d", file.size());
+      (*callback)(fileSizeAsCharArray);
+    }
     time_t cr = file.getCreationTime();
     time_t lw = file.getLastWrite();
     file.close();
-    struct tm *tmstruct = localtime(&cr);
-    Serial.printf("    CREATION: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
-    tmstruct = localtime(&lw);
-    Serial.printf("  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//    struct tm *tmstruct = localtime(&cr);
+//    Serial.printf("    CREATION: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//    tmstruct = localtime(&lw);
+//    Serial.printf("  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//
+//    if (callback != nullptr) {
+//      char fileSizeAsCharArray[200];
+//      sprintf(fileSizeAsCharArray, "  LAST WRITE: %d-%02d-%02d %02d:%02d:%02d\n", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
+//      (*callback)(fileSizeAsCharArray);
+//    }
   }
   Serial.println("");
 }
@@ -192,7 +225,9 @@ float a, b;
 }
 
 void take_measurement_and_store() {
+  digitalWrite(DHTPOWERPIN_1, 1);
   dht1.powerUp();
+  dht1.setType(DHTTYPE_1);
   delay(2000);
 
   dht1.read(); 
@@ -216,6 +251,8 @@ void take_measurement_and_store() {
 #else
   appendMeasurement((unsigned long)bootcount, t1, h1, dewPoint, fehler);
 #endif
+  dht1.powerDown();
+  digitalWrite(DHTPOWERPIN_1, 0);
 }
 
 void handle_reset_from_deepsleep() {
@@ -252,34 +289,60 @@ void handle_first_start_and_deepsleep() {
   delay(100);
 }
 
+IRAM_ATTR void blink() {
+  intrcount ++;
+//  Serial.print("Interrupt called: ");
+//  Serial.println(intrcount);
+}
+
 void setup() {
   unsigned long t=micros();
-  Serial.begin(115200);
+  Serial.begin(9600);
   Serial.print(vers);
   Serial.print("\nWaking up..., ESP.getResetReason: "); 
-  Serial.println(ESP.getResetReason().c_str());
+
+  strcpy(buf,ESP.getResetReason().c_str());
+  Serial.println(buf);
+
+
 
   if (!LittleFS.begin()) {
     Serial.println("LittleFS mount failed");
     return;
   }
-
-  pinMode(CTRLPIN_WIFI_AP, INPUT);
-  bool startWifiAp = digitalRead(CTRLPIN_WIFI_AP);
+//
+  pinMode(CTRLPIN_WIFI_CLIENT, INPUT_PULLUP);
+  pinMode(CTRLPIN_WIFI_AP, INPUT_PULLUP);
+  pinMode(DHTPOWERPIN_1, OUTPUT);
+  digitalWrite(DHTPOWERPIN_1, 1);
+  int startWifiClient = digitalRead(CTRLPIN_WIFI_CLIENT);
+  int startWifiAp = digitalRead(CTRLPIN_WIFI_AP);
+//
+//  attachInterrupt(digitalPinToInterrupt(CTRLPIN_WIFI_CLIENT), blink, CHANGE);
+//  attachInterrupt(digitalPinToInterrupt(CTRLPIN_WIFI_AP), blink, CHANGE);
 
   // die deepsleep Zeit wird in Mikrosekunden angegeben und beträgt maximal 2hoch32, also etwas mehr als 4 Milliarden, was ca. 70 Minuten entspricht
   // Der ESP soll aber 30minuten schlafen, also sorgt der nachfolgende Algorythmus dafür das der ESP nach knapp 30 Minuten kurz aufwacht 
   // (dauert ca 1,5 millisek.), den bootcounter erhöht und im nichtfluechtigem rtc Speicher ablegt und wieder schlafen geht. 
   // Ob das System aus dem deepsleep kommt oderneu eingeschaltet wurde, wird über ESP.getReason ermittelt.
 
-  strcpy(buf,ESP.getResetReason().c_str());
   if(buf[0]=='D') { //D steht für DeepSleeep, weitere Faelle waeren z.B. 'P'ower on oder 'S'oftware watchdog . . . 
     handle_reset_from_deepsleep();
-  } else if (startWifiAp) {
+  } else if (startWifiAp == 0) {
     wifi_server_setup();
+  } else if (startWifiClient == 0) {
+    wifi_client_setup();
   } else {
     handle_first_start_and_deepsleep();
   }
+}
+
+void wifi_client_setup(void) {
+  Serial.println("");
+
+  WiFi.printDiag(Serial);
+  WiFi.softAP(ssid, password);
+  WiFi.printDiag(Serial);
 }
 
 void wifi_server_setup(void) {
@@ -366,8 +429,13 @@ void wifi_server_setup(void) {
 
   server.on(F("/ls"), []() {
     Serial.println(F(""));
-    listDir("/");
-    server.send(200, "text/plain", "listing dir!");
+
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, F("text/plain"), "");
+    listDir("/", [](const char* encoded) {
+      server.sendContent(encoded);
+    });
+    server.sendContent("");
   });
 
   server.on(UriBraces("/setconfig/{}/{}"), []() {
@@ -431,17 +499,66 @@ void wifi_server_setup(void) {
     } 
   });
 
-  server.on(UriBraces("/setcurrenttime/{}"), []() {
+  server.on(UriBraces("/base64get/{}"), []() {
     Serial.println(F(""));
-    String time = server.pathArg(0);
-    server.send(200, "text/plain", "time: '" + time + "'");
-  });
+    String filename = server.pathArg(0);
+    File file = LittleFS.open(filename, "r");
 
-  server.on(UriRegex("^\\/users\\/([0-9]+)\\/devices\\/([0-9]+)$"), []() {
-    Serial.println(F(""));
-    String user = server.pathArg(0);
-    String device = server.pathArg(1);
-    server.send(200, "text/plain", "User: '" + user + "' and Device: '" + device + "'");
+    if (!file) {
+      Serial.println("file open failed");
+      server.send(404, F("text/plain"), F("does not exists"));
+      return;
+    }
+
+    const char base64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char encoded[268];
+    size_t carryCount = 0;
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, F("text/plain"), "");
+
+    while (file.available()) {
+      int bytesRead = file.read(
+          reinterpret_cast<uint8_t *>(buf + carryCount), sizeof(buf) - carryCount);
+      if (bytesRead <= 0) {
+        break;
+      }
+
+      size_t byteCount = carryCount + static_cast<size_t>(bytesRead);
+      size_t completeBytes = byteCount - byteCount % 3;
+      size_t encodedLength = 0;
+      for (size_t i = 0; i < completeBytes; i += 3) {
+        uint32_t value = (static_cast<uint8_t>(buf[i]) << 16) |
+                         (static_cast<uint8_t>(buf[i + 1]) << 8) |
+                         static_cast<uint8_t>(buf[i + 2]);
+        encoded[encodedLength++] = base64[(value >> 18) & 0x3f];
+        encoded[encodedLength++] = base64[(value >> 12) & 0x3f];
+        encoded[encodedLength++] = base64[(value >> 6) & 0x3f];
+        encoded[encodedLength++] = base64[value & 0x3f];
+      }
+
+      if (encodedLength > 0) {
+        server.sendContent(encoded, encodedLength);
+      }
+      carryCount = byteCount - completeBytes;
+      if (carryCount > 0) {
+        memmove(buf, buf + completeBytes, carryCount);
+      }
+    }
+
+    if (carryCount > 0) {
+      uint32_t value = static_cast<uint8_t>(buf[0]) << 16;
+      if (carryCount == 2) {
+        value |= static_cast<uint8_t>(buf[1]) << 8;
+      }
+      encoded[0] = base64[(value >> 18) & 0x3f];
+      encoded[1] = base64[(value >> 12) & 0x3f];
+      encoded[2] = carryCount == 2 ? base64[(value >> 6) & 0x3f] : '=';
+      encoded[3] = '=';
+      server.sendContent(encoded, 4);
+    }
+
+    file.close();
+    server.sendContent("");
   });
 
   server.begin();
